@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"sort"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/cartridge-gg/discordgo"
 	"github.com/expiteRz/dca"
 	"github.com/joho/godotenv"
 	"github.com/kkdai/youtube/v2"

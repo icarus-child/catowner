@@ -6,7 +6,7 @@ import (
 	"log"
 	"math"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/cartridge-gg/discordgo"
 	"github.com/kkdai/youtube/v2"
 )
 

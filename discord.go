@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/cartridge-gg/discordgo"
 )
 
 type Guild struct {
