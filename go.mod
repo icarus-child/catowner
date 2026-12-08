@@ -14,6 +14,7 @@ require (
 	github.com/bitly/go-simplejson v0.5.1 // indirect
 	github.com/bwmarrin/discordgo v0.29.0 // indirect
 	github.com/disgoorg/disgo v0.20.0 // indirect
+	github.com/disgoorg/disgolink/v4 v4.0.0-20261203013156-5ea33906cdbf // indirect
 	github.com/disgoorg/godave v0.3.0 // indirect
 	github.com/disgoorg/json/v2 v2.0.0 // indirect
 	github.com/disgoorg/omit v1.0.0 // indirect

@@ -6,18 +6,27 @@ import (
 	"os/signal"
 	"sort"
 
-	"github.com/cartridge-gg/discordgo"
+	"github.com/disgoorg/disgo"
+	"github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/cache"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/disgo/gateway"
+
 	"github.com/expiteRz/dca"
 	"github.com/joho/godotenv"
 	"github.com/kkdai/youtube/v2"
+	// "github.com/thomas-vilte/dave-go"
 )
 
-const SONG_DOWNLOAD_MAX = 1000
+const SONG_DOWNLOAD_MAX = 100
 
 var (
 	guilds     []*Guild
 	dcaOptions *dca.EncodeOptions
 	ytClient   *youtube.Client
+	Token      = os.Getenv("DISCORD_BOT_TOKEN")
+	App        = os.Getenv("DISCORD_APPLICATION_ID")
 )
 
 func main() {
@@ -25,8 +34,6 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	Token := os.Getenv("DISCORD_BOT_TOKEN")
-	App := os.Getenv("DISCORD_APPLICATION_ID")
 
 	dcaOptions = dca.StdEncodeOptions
 	dcaOptions.Bitrate = 64
@@ -34,7 +41,9 @@ func main() {
 
 	ytClient = &youtube.Client{}
 
-	session, err := discordgo.New("Bot " + Token)
+	session, err := disgo.New(
+		Token,
+	)
 	if err != nil {
 		panic(err)
 	}
