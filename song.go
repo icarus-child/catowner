@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -47,7 +48,7 @@ func newSong(client *youtube.Client, link string) (err error, discordError strin
 }
 
 func (song *Song) saveSong(client *youtube.Client) (err error, discordError string) {
-	os.Mkdir("songs", 0755)
+	os.Mkdir("songs", 0o755)
 	if _, err := os.Stat("./songs/" + song.Metadata.ID + ".mp3"); err == nil {
 		err := os.Chtimes("./songs/"+song.Metadata.ID+".mp3", time.Now(), time.Now())
 		if err != nil {
@@ -156,30 +157,63 @@ func (song *Song) getDCA() (error, [][]byte) {
 	if err != nil {
 		return err, nil
 	}
+	defer songBuffer.Close()
 
-	ffmpegBuff := new(bytes.Buffer)
-	ffmpeg := exec.Command("ffmpeg", "-i", "pipe:0", "-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1")
-	ffmpegStdin, _ := ffmpeg.StdinPipe()
-	ffmpeg.Stdout = ffmpegBuff
+	// Convert MP3 to raw PCM.
+	var pcmBuffer bytes.Buffer
+	var ffmpegStderr bytes.Buffer
 
-	dcaBuffer := new(bytes.Buffer)
+	ffmpeg := exec.Command(
+		"ffmpeg",
+		"-hide_banner",
+		"-loglevel", "error",
+		"-i", "pipe:0",
+		"-f", "s16le",
+		"-ar", "48000",
+		"-ac", "2",
+		"pipe:1",
+	)
+
+	ffmpeg.Stdin = songBuffer
+	ffmpeg.Stdout = &pcmBuffer
+	ffmpeg.Stderr = &ffmpegStderr
+
+	if err := ffmpeg.Run(); err != nil {
+		return fmt.Errorf("ffmpeg failed: %w; %s", err, ffmpegStderr.String()), nil
+	}
+
+	if pcmBuffer.Len() == 0 {
+		return fmt.Errorf("ffmpeg produced no PCM audio: %s", ffmpegStderr.String()), nil
+	}
+
+	log.Printf("FFmpeg produced %d PCM bytes", pcmBuffer.Len())
+
+	// Convert PCM to DCA.
+	var dcaBuffer bytes.Buffer
+	var dcaStderr bytes.Buffer
+
 	dca := exec.Command("dca")
-	dca.Stdout = dcaBuffer
-	dcaStdin, _ := dca.StdinPipe()
+	dca.Stdin = bytes.NewReader(pcmBuffer.Bytes())
+	dca.Stdout = &dcaBuffer
+	dca.Stderr = &dcaStderr
 
-	ffmpeg.Start()
-	songBuffer.WriteTo(ffmpegStdin)
-	ffmpegStdin.Close()
-	ffmpeg.Wait()
+	if err := dca.Run(); err != nil {
+		return fmt.Errorf("dca failed: %w; %s", err, dcaStderr.String()), nil
+	}
 
-	dca.Start()
-	ffmpegBuff.WriteTo(dcaStdin)
-	dcaStdin.Close()
-	dca.Wait()
+	if dcaBuffer.Len() == 0 {
+		return fmt.Errorf("dca produced no output: %s", dcaStderr.String()), nil
+	}
 
-	err, ret := loadSound(dcaBuffer)
+	log.Printf("DCA produced %d bytes", dcaBuffer.Len())
+
+	err, ret := loadSound(&dcaBuffer)
 	if err != nil {
 		return err, nil
+	}
+
+	if len(ret) == 0 {
+		return fmt.Errorf("DCA file contained no audio packets"), nil
 	}
 
 	return nil, ret

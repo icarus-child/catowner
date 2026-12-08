@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"log"
 	"time"
 
 	"github.com/cartridge-gg/discordgo"
@@ -39,14 +41,36 @@ func startPlaying(session *discordgo.Session, voiceChannelID string, guild *Guil
 		return err, "Error while joining voice call, clearing queue"
 	}
 
-	time.Sleep(250 * time.Millisecond)
+	deadline := time.Now().Add(10 * time.Second)
+
+	for {
+		vc.RLock()
+		ready := vc.Ready && vc.OpusSend != nil
+		vc.RUnlock()
+
+		if ready {
+			break
+		}
+
+		if time.Now().After(deadline) {
+			vc.Disconnect()
+			return fmt.Errorf("voice connection timed out"), "Voice connection not ready"
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	log.Println("Voice connection ready")
 
 	for {
 		if len(guild.songQueue) == 0 {
+			log.Println("Queue empty; exiting playback loop")
 			break
 		}
 
 		song := guild.songQueue[0]
+		log.Printf("Playing song: %s", song.Metadata.Title)
+
 		err, discordError = playSong(vc, song, guild.skipChannel)
 		guild.songQueue = guild.songQueue[1:]
 		if err != nil {
@@ -65,21 +89,40 @@ func startPlaying(session *discordgo.Session, voiceChannelID string, guild *Guil
 }
 
 func playSong(vc *discordgo.VoiceConnection, song *Song, skip chan bool) (error, string) {
+	start := time.Now()
+
 	err, dcaSong := song.getDCA()
 	if err != nil {
 		return err, "Internal Error: Failed to encode mp3 to dca"
 	}
 
-	vc.Speaking(true)
-	for _, buff := range dcaSong {
-		select {
-		case <-skip:
-			return nil, ""
-		default:
-			vc.OpusSend <- buff
-		}
-	}
-	vc.Speaking(false)
+	log.Printf("DCA produced %d packets in %v", len(dcaSong), time.Since(start))
 
+	if err := vc.Speaking(true); err != nil {
+		log.Printf("Speaking(true) failed: %v", err)
+		return err, "Failed to start speaking"
+	}
+	defer vc.Speaking(false)
+
+	sent := 0
+	for i, buff := range dcaSong {
+		select {
+		case skipped, ok := <-skip:
+			log.Printf("Skip signal: value=%v, open=%v, packet=%d/%d",
+				skipped, ok, i, len(dcaSong))
+
+			if !ok {
+				skip = nil
+			} else if skipped {
+				return nil, ""
+			}
+		default:
+		}
+
+		vc.OpusSend <- buff
+		sent++
+	}
+
+	log.Printf("Sent %d packets in %v", sent, time.Since(start))
 	return nil, ""
 }
